@@ -1,4 +1,4 @@
-# magpie-plugin-chatcode
+# magpie-plugin-chatdev
 
 [magpie](https://usemagpie.ai) 的 ChatCode（联通数字化研发平台 / ChatDev）provider 插件：把 ChatDev 客户端的模型网关接入 magpie，自动管理 12 小时有效的 chatcodeToken。
 
@@ -17,7 +17,7 @@
 ## 安装
 
 ```sh
-magpie plugin add https://github.com/TheColaris/magpie-plugin-chatcode
+magpie plugin add https://github.com/TheColaris/magpie-plugin-chatdev
 magpie plugin login chatcode     # 选「本机 ChatDev 登录态（自动）」
 magpie providers                 # 确认模型已列出
 ```
@@ -29,9 +29,9 @@ magpie providers                 # 确认模型已列出
 ## 手动安装（本地路径）
 
 ```sh
-git clone https://github.com/TheColaris/magpie-plugin-chatcode
-cd magpie-plugin-chatcode && bun install
-magpie plugin add ./magpie-plugin-chatcode
+git clone https://github.com/TheColaris/magpie-plugin-chatdev
+cd magpie-plugin-chatdev && bun install
+magpie plugin add ./magpie-plugin-chatdev
 ```
 
 ## 已知边界

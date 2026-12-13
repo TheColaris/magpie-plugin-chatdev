@@ -1,4 +1,4 @@
-// magpie-plugin-chatcode — ChatDev (China Unicom devops) provider plugin for magpie
+// magpie-plugin-chatdev — ChatDev (China Unicom devops) provider plugin for magpie
 //
 // 契约来源：ChatDev 2.0.1 客户端（app.asar.unpacked/out/backend/index.js）逆向 +
 // 2026-12-02/03 在 magpie 0.1.5407 上实测通过（自动登录 13 模型、provider test ✓）。
