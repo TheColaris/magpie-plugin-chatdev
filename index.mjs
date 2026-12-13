@@ -1,4 +1,4 @@
-// magpie-plugin-chatcode — ChatCode (China Unicom devops) provider plugin for magpie
+// magpie-plugin-chatcode — ChatDev (China Unicom devops) provider plugin for magpie
 //
 // 契约来源：ChatDev 2.0.1 客户端（app.asar.unpacked/out/backend/index.js）逆向 +
 // 2026-12-02/03 在 magpie 0.1.5407 上实测通过（自动登录 13 模型、provider test ✓）。
@@ -237,7 +237,7 @@ async function exchangeFromPortal(cred) {
     accToken,
     sessionId,
     email: cred.userEmail || jwtClaim(tok, "email") || "",
-    loginName: cred.loginUserName || cred.userName || jwtClaim(tok, "userName") || "",
+    loginName: cred.loginUserName || cred.userName || jwtClaim(tok, "userName") || (cred.userEmail || jwtClaim(tok, "email") || "").split("@")[0] || "",
     updatedAt: Date.now(),
   }
   await cacheWrite(state)
@@ -346,7 +346,7 @@ export const ChatcodePlugin = async (_input, options = {}) => {
     async config(cfg) {
       cfg.provider ??= {}
       cfg.provider.chatcode ??= {
-        name: "ChatCode (China Unicom)",
+        name: "ChatDev",
         npm: "@ai-sdk/openai-compatible",
         api: gatewayBase,
         models: fallbackModels(),
@@ -499,7 +499,7 @@ export const ChatcodePlugin = async (_input, options = {}) => {
       async usage() {
         const cached = await ensureFreshToken()
         const token = cached?.chatcodeToken
-        if (!token) return { plan: "ChatCode", windows: [] }
+        if (!token) return { plan: "ChatDev", user: cached?.loginName || (cached?.email || "").split("@")[0] || undefined, windows: [] }
         const today = formatDateKey(new Date())
         const windows = []
 
@@ -565,7 +565,7 @@ export const ChatcodePlugin = async (_input, options = {}) => {
           }
         } catch {}
 
-        return { plan: "ChatCode", windows }
+        return { plan: "ChatDev", user: cached?.loginName || (cached?.email || "").split("@")[0] || undefined, windows }
       },
     },
 
