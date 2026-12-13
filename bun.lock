@@ -1,0 +1,17 @@
+{
+  "lockfileVersion": 1,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "magpie-plugin-chatcode",
+      "dependencies": {
+        "sm-crypto": "^0.3.13",
+      },
+    },
+  },
+  "packages": {
+    "jsbn": ["jsbn@1.1.0", "", {}, "sha512-4bYVV3aAMtDTTu4+xsDYa6sy9GyJ69/amsu9sYF2zqjiEoZA5xJi3BrfX3uY+/IekIu7MwdObdbDWpoZdBv3/A=="],
+
+    "sm-crypto": ["sm-crypto@0.3.14", "", { "dependencies": { "jsbn": "^1.1.0" } }, "sha512-sR7NuGAJH93Om8keAF2/rj1EqFzEiUey4aKGyDo3nQ2BiVqhgq8UkiIoIp5qhV9w4pG7qArhfqyewcG8AbhXbg=="],
+  }
+}

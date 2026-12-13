@@ -1,0 +1,18 @@
+{
+  "name": "magpie-plugin-chatcode",
+  "version": "0.2.1",
+  "description": "magpie provider for ChinaUnicom ChatDev (chatcode) model gateway: reuse local ChatDev login to exchange tokens, SMS sign-in, or manual token",
+  "type": "module",
+  "main": "./index.mjs",
+  "keywords": [
+    "magpie",
+    "opencode",
+    "opencode-plugin",
+    "chatcode",
+    "chatdev"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "sm-crypto": "^0.3.13"
+  }
+}
