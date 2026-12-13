@@ -497,25 +497,71 @@ export const ChatcodePlugin = async (_input, options = {}) => {
         const token = cached?.chatcodeToken
         if (!token) return { plan: "ChatCode", windows: [] }
         const today = formatDateKey(new Date())
-        const res = await httpJson(`${CAASSIST_BASE}/token/userTokenTrend`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-            Referer: "https://chatcode.chinaunicom.cn/web/",
-            Origin: "https://chatcode.chinaunicom.cn",
-          },
-          body: { beginTime: today, endTime: today },
-        })
-        const rows = Array.isArray(res?.data) ? res.data : []
-        let used = 0
-        for (const r of rows) {
-          used += Number(r?.tokensIn ?? 0) + Number(r?.tokensOut ?? 0)
-        }
-        return {
-          plan: "ChatCode",
-          windows: [{ name: "今日", span: 86400, used }],
-        }
+        const windows = []
+
+        // 今日 token 用量（userTokenTrend，日期必须 YYYY-MM-DD）
+        try {
+          const res = await httpJson(`${CAASSIST_BASE}/token/userTokenTrend`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+              Referer: "https://chatcode.chinaunicom.cn/web/",
+              Origin: "https://chatcode.chinaunicom.cn",
+            },
+            body: { beginTime: today, endTime: today },
+          })
+          const rows = Array.isArray(res?.data) ? res.data : []
+          let used = 0
+          for (const r of rows) {
+            used += Number(r?.tokensIn ?? 0) + Number(r?.tokensOut ?? 0)
+          }
+          windows.push({ name: "今日", span: 86400, used })
+        } catch {}
+
+        // 本月 AI 提交占比（stats/gitCommitRecord，与 ChatDev 2.0.1
+        // getPersonalAiCommitRatio 同口径：Σ aiTotal / Σ additions，本地时区当月）
+        try {
+          const now = new Date()
+          const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01 00:00:00`
+          const lastDay = String(new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()).padStart(2, "0")
+          const monthEnd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${lastDay} 23:59:59`
+          const res = await httpJson(`${CAASSIST_BASE}/stats/gitCommitRecord`, {
+            method: "POST",
+            headers: {
+              Accept: "application/json, text/plain, */*",
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+              Referer: "https://chatcode.chinaunicom.cn/unicode/",
+              Origin: "https://chatcode.chinaunicom.cn",
+            },
+            body: { beginTime: monthStart, endTime: monthEnd },
+          })
+          if (String(res?.code) === "00000000" && Array.isArray(res?.data)) {
+            let added = 0
+            let ai = 0
+            let commits = 0
+            for (const r of res.data) {
+              const num = (v) => {
+                const n = typeof v === "number" ? v : Number(v)
+                return Number.isFinite(n) && n > 0 ? n : 0
+              }
+              added += num(r?.additions)
+              ai += num(r?.aiTotal)
+              commits++
+            }
+            const pct = added > 0 ? (100 * ai) / added : null
+            const w = {
+              name: "AI 提交占比",
+              used: pct ?? 0,
+              display: added > 0 ? `${pct.toFixed(1)}% · ${ai}/${added} 行 · ${commits} commits` : "--",
+              aside: true, // 展示性指标，不是额度
+            }
+            windows.push(w)
+          }
+        } catch {}
+
+        return { plan: "ChatCode", windows }
       },
     },
 
