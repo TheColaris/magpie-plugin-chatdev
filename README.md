@@ -10,7 +10,7 @@
   3. **手动粘贴 token** — 直接填 chatcodeToken，用 `/models/grouped` 校验。
 - **动态模型目录** — `GET /gateway/v1/models/grouped` 实时拉取；失败回退内置列表并打 `magpie.fellBack` 保留已选模型。
 - **30 分钟定时续期** — token 剩余 <2h 自动走门户链换新，无需重登 ChatDev；401/403 时兜底重换一次。
-- **用量窗口** — `usage()` 返回今日 token 消耗（`userTokenTrend`，日期必须 `YYYY-MM-DD`）。
+- **用量窗口** — `usage()` 返回两个窗口：今日 token 消耗（`userTokenTrend`，日期必须 `YYYY-MM-DD`）+ 本月 **AI 提交占比**（`stats/gitCommitRecord`，与 ChatDev 2.0.1 `getPersonalAiCommitRatio` 同口径 Σ`aiTotal`/Σ`additions`，本地时区当月；新增 0 行显示 `--`）。
 - **请求头 1:1 复刻 ChatDev 2.0.1**（`x-chatcode-session/request/source-type/assistant/plugin-version`）。
 
 ## 安装
