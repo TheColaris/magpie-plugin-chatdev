@@ -294,6 +294,124 @@ async function finishSmsLogin(mobile, code) {
   })
 }
 
+// ---------------------------------------------------------------- usage data
+
+// 聚合一段时间的用量：日趋势（userTokenTrend）+ 区间合计/会话数/模型明细
+// （userTokenTotal）+ 本月 AI 提交占比（stats/gitCommitRecord，与 usage() 同口径）。
+// 各端点独立 try/catch，缺哪块给哪块 null。
+async function collectUsage(token, days) {
+  const today = new Date()
+  const beginDay = formatDateKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1)))
+  const endDay = formatDateKey(today)
+  const webHeaders = {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${token}`,
+    Referer: "https://chatcode.chinaunicom.cn/web/",
+    Origin: "https://chatcode.chinaunicom.cn",
+  }
+  const out = { range: { begin: beginDay, end: endDay } }
+
+  // 日趋势（日期必须 YYYY-MM-DD）
+  try {
+    const res = await httpJson(`${CAASSIST_BASE}/token/userTokenTrend`, {
+      method: "POST",
+      headers: webHeaders,
+      body: { beginTime: beginDay, endTime: endDay },
+    })
+    const rows = Array.isArray(res?.data) ? res.data : []
+    out.days = rows
+      .map((r) => {
+        const tin = Number(r?.tokensIn ?? 0)
+        const tout = Number(r?.tokensOut ?? 0)
+        return {
+          date: r?.statDate,
+          tokensIn: tin,
+          tokensOut: tout,
+          total: Number(r?.totalTokens ?? tin + tout),
+        }
+      })
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+  } catch {}
+
+  // 区间合计 + 会话数 + Top 模型（明细分页拉取，最多 3 页）
+  try {
+    const details = []
+    let agg = null
+    for (let page = 1; page <= 3; page++) {
+      const res = await httpJson(`${CAASSIST_BASE}/token/userTokenTotal`, {
+        method: "POST",
+        headers: webHeaders,
+        body: { beginTime: beginDay, endTime: endDay, pageNo: page, pageSize: 100 },
+      })
+      if (String(res?.code) !== "00000000" || !res?.data) break
+      agg = res.data
+      if (Array.isArray(res.data.details)) details.push(...res.data.details)
+      if (page >= Number(res.data.totalPages ?? 1)) break
+    }
+    if (agg) {
+      out.summary = {
+        tokensIn: Number(agg.tokensIn ?? 0),
+        tokensOut: Number(agg.tokensOut ?? 0),
+        totalTokens: Number(agg.totalTokens ?? 0),
+        chats: Number(agg.chatCount ?? 0),
+        userMessages: Number(agg.userMsgCount ?? 0),
+      }
+      const byModel = new Map()
+      for (const d of details) {
+        const k = d?.modelName || "unknown"
+        byModel.set(k, (byModel.get(k) ?? 0) + Number(d?.totalTokens ?? 0))
+      }
+      const sum = [...byModel.values()].reduce((a, b) => a + b, 0)
+      out.topModels = [...byModel.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 8)
+        .map(([model, tokens]) => ({
+          model,
+          tokens,
+          share: sum > 0 ? Math.round((1000 * tokens) / sum) / 10 : null,
+        }))
+    }
+  } catch {}
+
+  // 本月 AI 提交占比
+  try {
+    const month = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`
+    const lastDay = String(new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate()).padStart(2, "0")
+    const res = await httpJson(`${CAASSIST_BASE}/stats/gitCommitRecord`, {
+      method: "POST",
+      headers: {
+        ...webHeaders,
+        Accept: "application/json, text/plain, */*",
+        Referer: "https://chatcode.chinaunicom.cn/unicode/",
+      },
+      body: { beginTime: `${month}-01 00:00:00`, endTime: `${month}-${lastDay} 23:59:59` },
+    })
+    if (String(res?.code) === "00000000" && Array.isArray(res?.data)) {
+      let added = 0
+      let ai = 0
+      let commits = 0
+      for (const r of res.data) {
+        const num = (v) => {
+          const n = typeof v === "number" ? v : Number(v)
+          return Number.isFinite(n) && n > 0 ? n : 0
+        }
+        added += num(r?.additions)
+        ai += num(r?.aiTotal)
+        commits++
+      }
+      out.aiCommits = {
+        month,
+        commits,
+        addedLines: added,
+        aiLines: ai,
+        ratioPercent: added > 0 ? Math.round((1000 * ai) / added) / 10 : null,
+      }
+    }
+  } catch {}
+
+  return out
+}
+
 // ---------------------------------------------------------------- plugin
 
 const FELL_BACK = Symbol.for("magpie.fellBack")
@@ -502,7 +620,6 @@ export const ChatcodePlugin = async (_input, options = {}) => {
         if (!token) return { plan: "ChatDev", user: cached?.loginName || (cached?.email || "").split("@")[0] || undefined, windows: [] }
         const today = formatDateKey(new Date())
         const windows = []
-
         // 今日 token 用量（userTokenTrend，日期必须 YYYY-MM-DD）
         try {
           const res = await httpJson(`${CAASSIST_BASE}/token/userTokenTrend`, {
@@ -569,8 +686,44 @@ export const ChatcodePlugin = async (_input, options = {}) => {
       },
     },
 
+    // 用量查询 tool：agent 对话内可查 ChatDev token 用量（经 magpie 工具网关
+    // 以 MCP 工具 chatdev_chatdev_usage 暴露；未登录时 fail-soft 提示）
+    tool: {
+      chatdev_usage: {
+        description:
+          "查询 ChatDev（中国联通 AI 编码平台）的 token 用量与 AI 提交占比。" +
+          "默认返回最近 7 天：每日 token 数、区间合计（输入/输出/会话数/消息数）、" +
+          "按模型的 token 分布 Top 8，以及本月 AI 提交行数占比。days 可传 1–90。",
+        args: {
+          type: "object",
+          properties: {
+            days: {
+              type: "number",
+              description: "统计区间天数（1–90，默认 7；日趋势最长由平台返回为准）",
+            },
+          },
+        },
+        async execute(args) {
+          const days = Math.min(90, Math.max(1, Math.trunc(Number(args?.days) || 7)))
+          const cached = await ensureFreshToken()
+          const token = cached?.chatcodeToken
+          if (!token) {
+            return {
+              error: "ChatDev 未登录，无法查询用量。请在 magpie 中登录 chatcode provider（magpie plugin login chatcode）。",
+            }
+          }
+          const data = await collectUsage(token, days)
+          return {
+            user: cached?.loginName || (cached?.email || "").split("@")[0] || undefined,
+            ...data,
+          }
+        },
+      },
+    },
+
     provider: {
       id: "chatcode",
+
       async models(provider) {
         try {
           const cached = await cacheRead()
